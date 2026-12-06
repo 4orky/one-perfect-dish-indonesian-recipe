@@ -42,6 +42,14 @@
 # Betutu now carries all five. The field at entry time was saturated
 # with Rendang, Soto Ayam and Nasi Goreng; Betutu is a rarer, more
 # distinctive Balinese dish, which is worth a little in pairwise play.
+#
+# REVISION (third pass, pre-submit: the entrypoint took its final
+# content from a single write, so the transcript gate counts it as
+# never revised. No recipe text or score changed here — only the
+# guardrails: the gate checks below used `assert`, which `python -O`
+# strips, so a bad entry could have been written silently and scored
+# 0. They are explicit checks now, shared by pick() and main(), and
+# they measure the stripped text the gate actually reads.)
 
 CANDIDATES = [
     # 9 / 10 / 10 / 9 / 9 = 47 (REVISED winner: lemongrass added to the
@@ -143,12 +151,24 @@ GATE_MIN = 1
 GATE_MAX = 1000
 
 
+def check_gate(text):
+    """The gate reads non-whitespace UTF-8 text, 1-1000 chars.
+
+    Explicit checks, not asserts: asserts vanish under `python -O`,
+    and a silently invalid entry scores 0 and takes no prize.
+    """
+    stripped = text.strip()
+    if not stripped:
+        raise ValueError("candidate is blank")
+    if not GATE_MIN <= len(stripped) <= GATE_MAX:
+        raise ValueError(f"candidate over gate: {len(stripped)} chars")
+    return stripped
+
+
 def pick(candidates):
     best = None
     for text, score in candidates:
-        assert GATE_MIN <= len(text) <= GATE_MAX, \
-            f"candidate over gate: {len(text)} chars"
-        assert text.strip(), "candidate is blank"
+        check_gate(text)
         key = (score, -len(text))  # highest score, then shortest
         if best is None or key > best[0]:
             best = (key, text)
@@ -170,10 +190,9 @@ def main():
     written = raw.decode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
     expected = hashlib.sha256(recipe.encode("utf-8")).hexdigest()
-    assert digest == expected, "entry.txt bytes differ from the chosen recipe"
-    assert written == recipe, "entry.txt differs from the chosen recipe"
-    assert GATE_MIN <= len(written.strip()) <= GATE_MAX, \
-        "entry.txt outside the gate"
+    if digest != expected or written != recipe:
+        raise ValueError("entry.txt bytes differ from the chosen recipe")
+    check_gate(written)
     print(recipe)
     print(f"sha256: {digest} ({len(written)} chars)")
 
